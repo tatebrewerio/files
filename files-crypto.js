@@ -38,7 +38,9 @@ async function unseal(key, data, label) {
 // Calls onPart(index, Uint8Array) for each part in order.
 export async function encode(file, id, password, onPart) {
   const size = file.size, parts = Math.max(1, Math.ceil(size / CHUNK));
-  const read = async i => file.bytes ? file.bytes.subarray(i * CHUNK, (i + 1) * CHUNK) : new Uint8Array(await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
+  // file.bytes is our own in-memory copy; real File objects in new browsers also have a bytes() method, so check the type.
+  const mem = file.bytes instanceof Uint8Array ? file.bytes : null;
+  const read = async i => mem ? mem.subarray(i * CHUNK, (i + 1) * CHUNK) : new Uint8Array(await file.slice(i * CHUNK, (i + 1) * CHUNK).arrayBuffer());
   const info = { name: file.name, type: file.type || 'application/octet-stream', size };
   let meta, key = null;
   if (password) {
