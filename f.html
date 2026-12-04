@@ -7,6 +7,10 @@
 <meta name="referrer" content="no-referrer">
 <title>Shared file | tateb.online</title>
 <link rel="stylesheet" href="/style.css">
+<style>
+#player{display:block;width:100%;max-height:70vh;border-radius:10px;background:#000;margin-top:4px}
+main.wide{max-width:900px}
+</style>
 </head>
 <body>
 <header><div class="in"><a class="brand" href="/">tateb<span>.online</span></a><a class="link" href="https://tatedb.xyz/home">tatedb.xyz</a></div></header>
@@ -22,6 +26,7 @@
       <button class="btn" type="submit" id="go">Unlock and download</button>
     </form>
     <button class="btn" type="button" id="dl" hidden>Download</button>
+    <video id="player" controls playsinline preload="metadata" controlslist="nodownload noremoteplayback noplaybackrate" disablepictureinpicture disableremoteplayback hidden></video>
     <div class="prog" id="prog" hidden><i></i></div>
     <p class="msg" id="msg"></p>
     <p class="note" id="note" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>This file is encrypted. It is unlocked in your browser, so the password is never sent anywhere.</span></p>
@@ -33,6 +38,9 @@ import { sources, loadMeta, unlock, download } from '/files-crypto.js';
 const $ = s => document.querySelector(s);
 const LOCK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const DOC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+const PLAY = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg>';
+// Videos play on the page and are not offered as a download.
+const isVideo = info => /^video\//.test(info.type || '') || /\.(mp4|m4v|webm|mov|ogv)$/i.test(info.name || '');
 const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
 const say = (t, ok) => { $('#msg').className = 'msg ' + (ok ? 'ok' : 'err'); $('#msg').textContent = t; };
 const bar = v => { $('#prog').hidden = false; $('#prog i').style.width = Math.round(v * 100) + '%'; };
@@ -48,6 +56,20 @@ function save(pieces, info) {
   const url = URL.createObjectURL(new Blob(pieces, { type: info.type || 'application/octet-stream' }));
   const a = document.createElement('a'); a.href = url; a.download = info.name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function play(meta, info, key) {
+  $('#dl').hidden = true; $('#unlock').hidden = true; $('#icon').innerHTML = PLAY;
+  document.querySelector('main').classList.add('wide');
+  say('Loading video...', true);
+  try {
+    const pieces = await download(urls, id, meta, key, bar);
+    const type = /^video\//.test(info.type || '') ? info.type : 'video/mp4';
+    const v = $('#player');
+    v.src = URL.createObjectURL(new Blob(pieces, { type }));
+    v.hidden = false; $('#prog').hidden = true; say('');
+    v.addEventListener('contextmenu', e => e.preventDefault());
+    v.addEventListener('error', () => say('This video cannot be played in this browser.'), { once: true });
+  } catch (e) { say(e.message); }
 }
 async function fetchAndSave(meta, info, key, btn) {
   btn.disabled = true; say('Downloading...', true);
@@ -90,8 +112,10 @@ if (meta) {
         $('#icon').innerHTML = DOC; show(unlocked.info);
         $('#title').textContent = unlocked.info.name; $('#eyebrow').textContent = 'Unlocked';
         $('#sub').textContent = 'Your download will start automatically.';
+        $('#eyebrow').textContent = isVideo(unlocked.info) ? 'Shared video' : 'Unlocked';
         $('#pw').closest('.pw').hidden = true; $('label[for=pw]').hidden = true;
         btn.textContent = 'Download';
+        if (isVideo(unlocked.info)) { $('#sub').textContent = 'Someone shared this video with you.'; return play(meta, unlocked.info, unlocked.key); }
       }
       fetchAndSave(meta, unlocked.info, unlocked.key, btn);
     });
@@ -99,9 +123,15 @@ if (meta) {
     const info = { name: meta.name, type: meta.type, size: meta.size };
     $('#icon').innerHTML = DOC; show(info);
     $('#title').textContent = info.name;
-    $('#sub').textContent = 'Someone shared this file with you.';
-    $('#dl').hidden = false;
-    $('#dl').addEventListener('click', () => fetchAndSave(meta, info, null, $('#dl')));
+    if (isVideo(info)) {
+      $('#eyebrow').textContent = 'Shared video';
+      $('#sub').textContent = 'Someone shared this video with you.';
+      play(meta, info, null);
+    } else {
+      $('#sub').textContent = 'Someone shared this file with you.';
+      $('#dl').hidden = false;
+      $('#dl').addEventListener('click', () => fetchAndSave(meta, info, null, $('#dl')));
+    }
   }
 }
 </script>
