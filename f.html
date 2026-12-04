@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Shared file | tateb.online</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header><div class="in"><a class="brand" href="/">tateb<span>.online</span></a><a class="link" href="https://tatedb.xyz/home">tatedb.xyz</a></div></header>
+<main>
+  <p class="eyebrow" id="eyebrow">Shared file</p>
+  <h1 id="title">Loading...</h1>
+  <p class="sub" id="sub"></p>
+  <div class="card" id="box" hidden>
+    <div class="file"><div class="icon" id="icon"></div><div><div class="name" id="fname"></div><div class="meta" id="fmeta"></div></div></div>
+    <form id="unlock" hidden>
+      <label for="pw">Password</label>
+      <div class="pw"><input type="password" id="pw" autocomplete="off" required autofocus><button type="button" id="show">Show</button></div>
+      <button class="btn" type="submit" id="go">Unlock and download</button>
+    </form>
+    <button class="btn" type="button" id="dl" hidden>Download</button>
+    <div class="prog" id="prog" hidden><i></i></div>
+    <p class="msg" id="msg"></p>
+    <p class="note" id="note" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>This file is encrypted. It is unlocked in your browser, so the password is never sent anywhere.</span></p>
+  </div>
+</main>
+<footer><div class="in"><span>Shared with <b>tateb<span style="color:var(--accent)">.online</span></b></span><a href="https://tatedb.xyz/home">tatedb.xyz</a></div></footer>
+<script type="module">
+import { sources, loadMeta, unlock, download } from '/files-crypto.js';
+const $ = s => document.querySelector(s);
+const LOCK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const DOC = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+const say = (t, ok) => { $('#msg').className = 'msg ' + (ok ? 'ok' : 'err'); $('#msg').textContent = t; };
+const bar = v => { $('#prog').hidden = false; $('#prog i').style.width = Math.round(v * 100) + '%'; };
+const id = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '');
+const urls = sources(location.origin);
+
+function fail(title, text) { $('#title').textContent = title; $('#sub').textContent = text; $('#box').hidden = true; document.title = title + ' | tateb.online'; }
+function show(info) {
+  $('#fname').textContent = info.name; $('#fmeta').textContent = size(info.size);
+  document.title = info.name + ' | tateb.online';
+}
+function save(pieces, info) {
+  const url = URL.createObjectURL(new Blob(pieces, { type: info.type || 'application/octet-stream' }));
+  const a = document.createElement('a'); a.href = url; a.download = info.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function fetchAndSave(meta, info, key, btn) {
+  btn.disabled = true; say('Downloading...', true);
+  try {
+    const pieces = await download(urls, id, meta, key, bar);
+    save(pieces, info);
+    say('Downloaded. Check your downloads folder.', true);
+    btn.textContent = 'Download again';
+  } catch (e) { say(e.message); }
+  btn.disabled = false;
+}
+
+let meta;
+if (!/^[A-Za-z0-9_-]{12}$/.test(id)) fail('File not found', 'This link is not valid. Check that you copied all of it.');
+else {
+  try { meta = await loadMeta(urls, id); }
+  catch (e) { e.notFound ? fail('File not found', 'This file does not exist or has been deleted. If it was just uploaded, wait a minute and try again.') : fail('Could not load the file', e.message); }
+}
+if (meta) {
+  $('#box').hidden = false;
+  if (meta.protected) {
+    $('#eyebrow').textContent = 'Protected file';
+    $('#title').textContent = 'Enter the password';
+    $('#sub').textContent = 'This file is password protected. Enter the password you were given to download it.';
+    $('#icon').innerHTML = LOCK; $('#fname').textContent = 'Protected file'; $('#fmeta').textContent = 'Name and size are hidden until it is unlocked';
+    $('#unlock').hidden = false; $('#note').hidden = false;
+    $('#show').addEventListener('click', () => { const p = $('#pw'), s = p.type === 'password'; p.type = s ? 'text' : 'password'; $('#show').textContent = s ? 'Hide' : 'Show'; p.focus(); });
+    let unlocked = null;
+    $('#unlock').addEventListener('submit', async e => {
+      e.preventDefault();
+      const btn = $('#go');
+      if (!unlocked) {
+        btn.disabled = true; btn.textContent = 'Checking...'; say('');
+        try { unlocked = await unlock(meta, id, $('#pw').value); }
+        catch (err) {
+          btn.disabled = false; btn.textContent = 'Unlock and download';
+          say(err.message); $('#pw').select(); $('#box').classList.remove('shake'); void $('#box').offsetWidth; $('#box').classList.add('shake');
+          return;
+        }
+        $('#icon').innerHTML = DOC; show(unlocked.info);
+        $('#title').textContent = unlocked.info.name; $('#eyebrow').textContent = 'Unlocked';
+        $('#sub').textContent = 'Your download will start automatically.';
+        $('#pw').closest('.pw').hidden = true; $('label[for=pw]').hidden = true;
+        btn.textContent = 'Download';
+      }
+      fetchAndSave(meta, unlocked.info, unlocked.key, btn);
+    });
+  } else {
+    const info = { name: meta.name, type: meta.type, size: meta.size };
+    $('#icon').innerHTML = DOC; show(info);
+    $('#title').textContent = info.name;
+    $('#sub').textContent = 'Someone shared this file with you.';
+    $('#dl').hidden = false;
+    $('#dl').addEventListener('click', () => fetchAndSave(meta, info, null, $('#dl')));
+  }
+}
+</script>
+</body>
+</html>
