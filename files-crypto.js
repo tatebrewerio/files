@@ -2,11 +2,12 @@
 // Keep this file identical in both repos.
 //
 // A file is stored as data/<id>/meta.json plus numbered parts data/<id>/0, data/<id>/1, ...
-// Each part holds up to 2 MiB of the file. Password protected files are encrypted in the browser
+// Each part holds up to 1 MiB of the file (files uploaded before December 2026 used 2 MiB parts;
+// the download side does not depend on the part size). Password protected files are encrypted in the browser
 // with AES-256-GCM, using a key made from the password with PBKDF2 (SHA-256, 600,000 rounds), so
 // the public repo only ever holds encrypted bytes. Their name and type are encrypted too.
 
-export const CHUNK = 2 * 1024 * 1024;
+export const CHUNK = 1024 * 1024;
 export const ITERATIONS = 600000;
 const enc = new TextEncoder(), dec = new TextDecoder();
 
