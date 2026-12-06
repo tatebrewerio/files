@@ -59,22 +59,27 @@ export async function encode(file, id, password, onPart) {
   return meta;
 }
 
-// Places a file can be read from, in order. The site copy appears after each deploy; the GitHub
-// copy is there as soon as the upload is committed.
-export function sources(siteBase, repo = 'tatebrewerio/files', branch = 'main') {
-  return [`${siteBase.replace(/\/$/, '')}/data`, `https://raw.githubusercontent.com/${repo}/${branch}/data`];
+// Places a file can be read from, in order: the site's own copy (tateb.online), Firebase Storage
+// (new uploads), then the files repo on GitHub. The bucket name comes from tatedb.xyz/files-config.json.
+export function sources(siteBase, repo = 'tatebrewerio/files', branch = 'main', bucket = null) {
+  const list = [`${siteBase.replace(/\/$/, '')}/data`];
+  if (bucket && !bucket.startsWith('__')) list.push(path => `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent('files/' + decodeURIComponent(path))}?alt=media`);
+  list.push(`https://raw.githubusercontent.com/${repo}/${branch}/data`);
+  return list;
 }
 
+// Tries each place in turn, starting with the one that worked last time for this list.
 async function get(urls, path, kind) {
   let last;
-  for (const base of urls) {
+  const order = urls.ok ? [urls.ok, ...urls.filter(u => u !== urls.ok)] : urls;
+  for (const base of order) {
     try {
-      const res = await fetch(`${base}/${path}`, { cache: kind === 'json' ? 'no-store' : 'default' });
-      if (res.ok) return kind === 'json' ? res.json() : new Uint8Array(await res.arrayBuffer());
+      const res = await fetch(typeof base === 'function' ? base(path) : `${base}/${path}`, { cache: kind === 'json' ? 'no-store' : 'default' });
+      if (res.ok) { urls.ok = base; return kind === 'json' ? res.json() : new Uint8Array(await res.arrayBuffer()); }
       last = res.status;
     } catch (e) { last = e; }
   }
-  throw Object.assign(new Error(last === 404 ? 'File not found.' : 'Could not load the file. Check your connection.'), { notFound: last === 404 });
+  throw Object.assign(new Error(last === 404 || last === 403 ? 'File not found.' : 'Could not load the file. Check your connection.'), { notFound: last === 404 || last === 403 });
 }
 
 export const loadMeta = (urls, id) => get(urls, `${encodeURIComponent(id)}/meta.json`, 'json');
