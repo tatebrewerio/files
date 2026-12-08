@@ -39,5 +39,22 @@
         }
       ]
     }
+  ],
+  "redirects": [
+    {
+      "source": "/live",
+      "destination": "https://tatedb.xyz/live",
+      "permanent": false
+    },
+    {
+      "source": "/live/",
+      "destination": "https://tatedb.xyz/live",
+      "permanent": false
+    },
+    {
+      "source": "/play",
+      "destination": "https://tatedb.xyz/live",
+      "permanent": false
+    }
   ]
 }
